@@ -55,6 +55,7 @@ export class Game {
     // discovery lands visually instead of happening off-frame.
     this.revealBody = null;
     this.revealT = 0;
+    this.pendingVictory = 0;
     this.camera = { x: this.ship.x, y: this.ship.y };
     this.buttons = [];
     this.chartDots = [];
@@ -196,6 +197,19 @@ export class Game {
     updateWorld(this.world, dt);
     if (this.scanCooldown > 0) this.scanCooldown -= dt;
 
+    // Pending victory: the 8th survey starts a 2.5 s camera reveal; switch
+    // to the victory screen only once it has played out.
+    if (this.pendingVictory > 0) {
+      this.pendingVictory -= dt;
+      if (this.pendingVictory <= 0) {
+        this.pendingVictory = 0;
+        this.screen = 'victory';
+        this.audio.victory();
+        this.audio.thrust(false);
+        return;
+      }
+    }
+
     if (input.take('pause')) { this.screen = 'paused'; return; }
     if (input.take('chart')) { this.screen = 'chart'; return; }
 
@@ -207,7 +221,7 @@ export class Game {
     // Dock / mine on E.
     const stationPos = posOf(this.world.station);
     const nearStation = dist(this.ship.x, this.ship.y, stationPos.x, stationPos.y) <= CFG.dockRange;
-    if (input.take('interact') && nearStation) this.dock();
+    if (input.take('interact') && nearStation) { this.dock(); return; }
     const mined = stepMining(this, dt, input.held.has('KeyE'));
     if (mined) this.audio.tick();
 
@@ -221,12 +235,10 @@ export class Game {
         this.revealT = 0;
         this.audio.chime();
         if (surveyedCount(this.world) >= 8) {
+          // Score is fixed now; the screen switch waits out the reveal.
           this.score = this.computeScore();
           this.saveBest();
-          this.screen = 'victory';
-          this.audio.victory();
-          this.audio.thrust(false);
-          return;
+          this.pendingVictory = 2.5;
         }
       } else {
         this.audio.ping();
@@ -298,6 +310,7 @@ export class Game {
     this.ship.hull = maxHull(this);
     this.ship.fuel = maxFuel(this);
     this.ship.invuln = 1;
+    this.pendingVictory = 0;
     this.screen = 'playing';
   }
 

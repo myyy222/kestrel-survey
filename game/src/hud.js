@@ -3,7 +3,7 @@
 // into game.buttons as {id, x, y, w, h} for the game to hit-test clicks.
 import { CFG } from './config.js';
 import { posOf, surveyedCount } from './world.js';
-import { cargoCount, cargoValue, maxCargo, maxFuel, maxHull, mineTarget } from './physics.js';
+import { cargoCount, cargoValue, maxCargo, maxFuel, maxHull, mineTarget, scanRange, thrustPower } from './physics.js';
 
 function panel(ctx, x, y, w, h) {
   ctx.fillStyle = CFG.colors.panel;
@@ -34,8 +34,13 @@ function button(ctx, game, id, x, y, w, h, label, enabled) {
   ctx.strokeRect(x + 0.5, y + 0.5, w, h);
   ctx.fillStyle = enabled ? CFG.colors.text : CFG.colors.dim;
   ctx.font = '13px monospace';
+  // The label is centred, but the caller's alignment must survive: the
+  // docked panel draws left-aligned rows after its buttons, and a leaked
+  // 'center' used to centre every row after the first on px+24.
+  const prevAlign = ctx.textAlign;
   ctx.textAlign = 'center';
   ctx.fillText(label, x + w / 2, y + h / 2 + 5);
+  ctx.textAlign = prevAlign;
   if (enabled) game.buttons.push({ id, x, y, w, h });
   return { id, x, y, w, h };
 }
@@ -77,12 +82,15 @@ export function drawHUD(ctx, game) {
   if (nearStation) {
     hint = 'E — Dock at Wayfarer Station';
     hintHot = true;
+  } else if (cargoCount(game.cargo) >= maxCargo(game)) {
+    hint = 'CARGO FULL — dock to sell';
+    hintHot = true;
   } else if (mineable) {
     let resource = null;
     for (const r of CFG.resourceOrder) {
       if ((mineable.resources[r] || 0) > 0) { resource = r; break; }
     }
-    hint = resource ? `HOLD E — Mine ${CFG.resourceNames[resource]}` : 'HOLD E — Mine';
+    hint = resource ? `HOLD E — Mine ${CFG.resourceNames[resource]} (${CFG.values[resource]} cr)` : 'HOLD E — Mine';
     hintHot = true;
   } else if (game.navTarget) {
     const pos = posOf(game.navTarget);
@@ -243,6 +251,22 @@ export function drawPause(ctx, game) {
   ctx.textAlign = 'left';
 }
 
+// Post-upgrade stat for level `lvl` of upgrade `id`: temporarily applies the
+// level, reads the real stat function, then restores it — so the preview
+// always matches the numbers the game actually uses.
+function upgradeValue(game, id, lvl) {
+  const prev = game.upgrades[id];
+  game.upgrades[id] = lvl;
+  let v;
+  if (id === 'tank') v = `${maxFuel(game)} max fuel`;
+  else if (id === 'engine') v = `${Math.round(thrustPower(game))} thrust`;
+  else if (id === 'scanner') v = `${Math.round(scanRange(game))} scan range`;
+  else if (id === 'plating') v = `${maxHull(game)} max hull`;
+  else v = `${maxCargo(game)} max cargo`;
+  game.upgrades[id] = prev;
+  return v;
+}
+
 export function drawDocked(ctx, game) {
   dim(ctx);
   const { w } = CFG.view;
@@ -257,18 +281,21 @@ export function drawDocked(ctx, game) {
   ctx.fillText(`Fuel ${Math.ceil(game.ship.fuel)}/${maxFuel(game)}   Hull ${Math.ceil(game.ship.hull)}/${maxHull(game)}   Cargo ${cargoCount(game.cargo)}/${maxCargo(game)} (${cargoValue(game.cargo)} cr)   Credits ${game.credits} cr`, w / 2, py + 60);
   ctx.textAlign = 'left';
   let y = py + 92;
-  const row = (id, label, desc, enabled) => {
+  const row = (id, label, desc, enabled, descSize = 12) => {
     ctx.fillStyle = CFG.colors.text;
     ctx.font = 'bold 14px monospace';
     ctx.fillText(label, px + 24, y + 15);
     ctx.fillStyle = CFG.colors.dim;
-    ctx.font = '12px monospace';
+    ctx.font = `${descSize}px monospace`;
     ctx.fillText(desc, px + 24, y + 33);
     button(ctx, game, id, px + pw - 130, y, 106, 34, id === 'sell' ? `SELL ${cargoValue(game.cargo)} cr` : 'USE', enabled);
     y += 52;
   };
   row('refuel', 'Refuel', 'Fill the tank, on the house.', game.ship.fuel < maxFuel(game));
-  row('sell', 'Sell cargo', 'Sell everything in the hold at market value.', cargoCount(game.cargo) > 0);
+  // Unit prices live on the sell row (11px, tight separators, so the full
+  // list fits the row left-aligned without reaching the SELL button).
+  const unitPrices = CFG.resourceOrder.map((r) => `${CFG.resourceNames[r]} ${CFG.values[r]}`).join('·');
+  row('sell', 'Sell cargo', unitPrices, cargoCount(game.cargo) > 0, 11);
   row('refine', 'Refine ice → fuel', '1 ice becomes 15 fuel. Needs ice in the hold.', (game.cargo.ice || 0) > 0 && game.ship.fuel < maxFuel(game));
   ctx.fillStyle = CFG.colors.cyan;
   ctx.font = 'bold 14px monospace';
@@ -280,7 +307,7 @@ export function drawDocked(ctx, game) {
     const maxed = lvl >= CFG.upgradeMax;
     ctx.fillStyle = CFG.colors.text;
     ctx.font = 'bold 13px monospace';
-    ctx.fillText(`${u.name}  ${u.desc}`, px + 24, y + 15);
+    ctx.fillText(maxed ? `${u.name}  MAX · ${upgradeValue(game, u.id, lvl)}` : `${u.name}  Lv${lvl + 1} → ${upgradeValue(game, u.id, lvl + 1)}`, px + 24, y + 15);
     ctx.fillStyle = CFG.colors.dim;
     ctx.font = '12px monospace';
     ctx.fillText('●'.repeat(lvl) + '○'.repeat(CFG.upgradeMax - lvl), px + 24, y + 32);

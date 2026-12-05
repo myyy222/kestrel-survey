@@ -3,7 +3,7 @@
 // into game.buttons as {id, x, y, w, h} for the game to hit-test clicks.
 import { CFG } from './config.js';
 import { posOf, surveyedCount } from './world.js';
-import { cargoCount, cargoValue, maxCargo, maxFuel, maxHull } from './physics.js';
+import { cargoCount, cargoValue, maxCargo, maxFuel, maxHull, mineTarget } from './physics.js';
 
 function panel(ctx, x, y, w, h) {
   ctx.fillStyle = CFG.colors.panel;
@@ -66,17 +66,34 @@ export function drawHUD(ctx, game) {
   const hullFrac = ship.hull / maxHull(game);
   bar(ctx, w - 252, 54, 230, 12, hullFrac, hullFrac < 0.25 ? CFG.colors.red : CFG.colors.green, `HULL ${Math.ceil(ship.hull)}`);
 
-  // Top-centre hint / nav readout / warnings.
+  // Top-centre hint / nav readout / warnings. An immediate action wins:
+  // dock when at the station, mine when a body is in reach — E does both,
+  // so the prompt says which one it will do right here, right now.
   let hint = CFG.hint;
-  if (game.navTarget) {
+  let hintHot = false;
+  const stationPos = posOf(game.world.station);
+  const nearStation = Math.hypot(ship.x - stationPos.x, ship.y - stationPos.y) <= CFG.dockRange;
+  const mineable = mineTarget(game);
+  if (nearStation) {
+    hint = 'E — Dock at Wayfarer Station';
+    hintHot = true;
+  } else if (mineable) {
+    let resource = null;
+    for (const r of CFG.resourceOrder) {
+      if ((mineable.resources[r] || 0) > 0) { resource = r; break; }
+    }
+    hint = resource ? `HOLD E — Mine ${CFG.resourceNames[resource]}` : 'HOLD E — Mine';
+    hintHot = true;
+  } else if (game.navTarget) {
     const pos = posOf(game.navTarget);
     const d = Math.hypot(ship.x - pos.x, ship.y - pos.y);
     hint = `NAV → ${game.navTarget.name} · ${Math.round(d)}u · ~${Math.max(1, Math.round(d / 300))}s`;
+    hintHot = true;
   }
   ctx.font = '13px monospace';
   const hw = ctx.measureText(hint).width + 24;
   panel(ctx, (w - hw) / 2, 84, hw, 26);
-  ctx.fillStyle = game.navTarget ? CFG.colors.amber : CFG.colors.dim;
+  ctx.fillStyle = hintHot ? CFG.colors.amber : CFG.colors.dim;
   ctx.textAlign = 'center';
   ctx.fillText(hint, w / 2, 102);
   ctx.textAlign = 'left';

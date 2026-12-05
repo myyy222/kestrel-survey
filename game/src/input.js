@@ -61,6 +61,14 @@ export class Input {
     return this.held.has('ShiftLeft') || this.held.has('ShiftRight');
   }
 
+  // Drop every queued one-press action without touching held keys.
+  // The game calls this when leaving a non-playing screen, so a Space or
+  // E pressed while docked, paused, or on the title does not fire stale
+  // the moment play resumes (undock, launch, unpause).
+  clearPressed() {
+    this.pressed.clear();
+  }
+
   // Virtual input for the screenshot autopilot: set held keys directly.
   setHeld(codes) {
     this.held = new Set(codes);

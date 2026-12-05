@@ -50,6 +50,11 @@ export class Game {
     this.mining = null;
     this.mineProgress = 0;
     this.navTarget = null;
+    // Camera reveal focus: after a scan, the camera glides toward the
+    // midpoint of ship and the newly surveyed body for a short while, so a
+    // discovery lands visually instead of happening off-frame.
+    this.revealBody = null;
+    this.revealT = 0;
     this.camera = { x: this.ship.x, y: this.ship.y };
     this.buttons = [];
     this.chartDots = [];
@@ -150,33 +155,39 @@ export class Game {
       updateWorld(this.world, dt);
       if (input.take('confirm')) this.launch();
       this.handleClicks();
+      input.clearPressed();
       return;
     }
     if (this.screen === 'victory') {
       updateWorld(this.world, dt);
       if (input.take('restart') || input.take('confirm')) this.restart();
       this.handleClicks();
+      input.clearPressed();
       return;
     }
     if (this.screen === 'wrecked') {
       updateWorld(this.world, dt);
       this.wreckTimer -= dt;
       if (this.wreckTimer <= 0) this.respawn();
+      input.clearPressed();
       return;
     }
     if (this.screen === 'paused') {
       if (input.take('pause') || input.take('confirm')) this.screen = 'playing';
       this.handleClicks();
+      input.clearPressed();
       return;
     }
     if (this.screen === 'docked') {
       if (input.take('interact') || input.take('pause')) this.undock();
       this.handleClicks();
+      input.clearPressed();
       return;
     }
     if (this.screen === 'chart') {
       if (input.take('chart') || input.take('pause')) this.screen = 'playing';
       this.handleClicks();
+      input.clearPressed();
       return;
     }
 
@@ -204,6 +215,10 @@ export class Game {
     if (input.take('scan')) {
       const paid = fireScan(this);
       if (paid.length > 0) {
+        // Reveal focus: glide the camera toward the midpoint of the ship
+        // and the closest newly surveyed body, so the discovery reads.
+        this.revealBody = paid[0].body;
+        this.revealT = 0;
         this.audio.chime();
         if (surveyedCount(this.world) >= 8) {
           this.score = this.computeScore();
@@ -252,10 +267,21 @@ export class Game {
     for (const r of this.rings) r.age += dt;
     this.rings = this.rings.filter((r) => r.age < 1.1);
 
-    // Camera follows the ship smoothly.
-    const k = Math.min(1, 4 * dt);
-    this.camera.x += (this.ship.x - this.camera.x) * k;
-    this.camera.y += (this.ship.y - this.camera.y) * k;
+    // Camera follows the ship smoothly — or, briefly after a scan, glides
+    // toward the midpoint of the ship and the new discovery.
+    let camTx = this.ship.x, camTy = this.ship.y, camRate = 4;
+    if (this.revealBody && this.revealT < 2.5) {
+      const rp = posOf(this.revealBody);
+      camTx = (this.ship.x + rp.x) / 2;
+      camTy = (this.ship.y + rp.y) / 2;
+      camRate = 6;
+      this.revealT += dt;
+    } else {
+      this.revealBody = null;
+    }
+    const k = Math.min(1, camRate * dt);
+    this.camera.x += (camTx - this.camera.x) * k;
+    this.camera.y += (camTy - this.camera.y) * k;
 
     this.handleClicks();
   }

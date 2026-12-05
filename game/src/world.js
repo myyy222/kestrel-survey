@@ -55,7 +55,7 @@ export function buildWorld(seed) {
     nebulae.push({
       x: rng.range(-3800, 3800), y: rng.range(-3800, 3800),
       r: rng.range(500, 1100),
-      color: rng.pick(['rgba(64,80,160,0.10)', 'rgba(120,60,140,0.09)', 'rgba(40,110,130,0.10)']),
+      color: rng.pick(['rgba(64,80,160,0.14)', 'rgba(120,60,140,0.13)', 'rgba(40,110,130,0.14)']),
     });
   }
   const world = { seed, rng, station, planets, anomalies, rocks, stars, nebulae, log: [] };

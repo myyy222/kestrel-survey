@@ -108,6 +108,17 @@ function drawPlanetSurface(ctx, planet, px, py, screenR) {
   }
   ctx.restore();
   ctx.globalAlpha = 1;
+  // Soft outer glow so the disc reads against the dark field.
+  ctx.save();
+  ctx.globalAlpha = 0.10;
+  const glow = ctx.createRadialGradient(px, py, screenR * 0.9, px, py, screenR * 1.7);
+  glow.addColorStop(0, pal.light);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(px, py, screenR * 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 export function drawWorld(ctx, game) {
@@ -133,7 +144,7 @@ export function drawWorld(ctx, game) {
     const sx = ((s.x - cam.x * f) % 9000 + 9000) % 9000 - 4500 + w / 2;
     const sy = ((s.y - cam.y * f) % 9000 + 9000) % 9000 - 4500 + h / 2;
     if (sx < -5 || sx > w + 5 || sy < -5 || sy > h + 5) continue;
-    ctx.globalAlpha = s.a;
+    ctx.globalAlpha = Math.min(1, s.a * 1.25);
     ctx.fillStyle = s.tint;
     ctx.fillRect(sx, sy, s.r, s.r);
   }

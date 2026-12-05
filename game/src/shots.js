@@ -3,7 +3,7 @@
 // ship; the scene function runs the world forward in fixed 1/60 s steps,
 // then the page paints twice and sets window.__shotReady.
 import { CFG } from './config.js';
-import { posOf, velOf, surveyables } from './world.js';
+import { posOf, velOf } from './world.js';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 60 * 240; // 4 minutes of simulated flight per scene, hard cap
